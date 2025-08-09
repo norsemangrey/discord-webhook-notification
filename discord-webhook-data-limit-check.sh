@@ -122,11 +122,15 @@ function updateResults() {
 
 #### CHECK CONTENT ####
 
+[ ${debug} ] && echo "Starting limit checks...}" >&2
+
 # Check content agains each limit
 for limit in "${limits[@]}"; do
 
     # Read parameters from limit
     IFS=' ' read -r $limitParameters <<< "$limit"
+
+    [ ${debug} ] && echo "Checking ${name} limit..." >&2
 
     # Check if limit relates to the embeds section
     if [[ "${section}" == *"embeds[]"* ]]; then

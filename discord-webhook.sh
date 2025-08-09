@@ -60,7 +60,7 @@ sendWebhook() {
     fi
 
     # Output curl reposnse if debug enabled
-    [ ${debug} ] && echo "${response}" >&2
+    [ ${debug} ] && echo "${response}" >&2 || true
 
 }
 
@@ -147,7 +147,7 @@ case ${?} in
     # Send full message
     0)
         # Output info if debug enabled
-        [ ${debug} ] && echo "Content within limits. Sending full webhook message." >&2
+        [ ${debug} ] && echo "Content within limits. Sending full webhook message." >&2 || true
 
         # Send full Json
         sendWebhook "${discordJson}" true
@@ -156,7 +156,7 @@ case ${?} in
     # Split message in multiple webhooks
     1)
         # Output info if debug enabled
-        [ ${debug} ] && echo "Content to large, but within manageable limits. Splitting webhook message" >&2
+        [ ${debug} ] && echo "Content to large, but within manageable limits. Splitting webhook message" >&2 || true
 
         # Remove embeds section
         discordJsonMinusEmbeds=$(jq "del(.embeds)" <<< "${discordJson}")
