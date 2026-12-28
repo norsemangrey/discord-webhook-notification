@@ -69,7 +69,7 @@ limits=(
     'Author         .embeds[].author.name       256     char    1'
     'Title          .embeds[].title             256     char    1'
     'Description    .embeds[].description       1024    char    1'
-    'Fields         .embeds[].fields            25      obj     1'
+    'Fields         .embeds[].fields            20      obj     0'
     'Name           .embeds[].fields[].name     256     char    1'
     'Value          .embeds[].fields[].value    1024    char    1'
     'Footer         .embeds[].footer.text       2048    char    1'
@@ -82,7 +82,8 @@ limitParameters="name section value type critical count"
 
 # Initialize result variables
 criticalResult=false
-outsideLimits=false
+outsideMessageLimit=false
+outsideEmbedFieldlimit=false
 results=""
 totalCharactersAllEmbeds=0
 
@@ -103,7 +104,7 @@ function updateResults() {
     if [[ ${count} -gt ${value} ]]; then
 
         # Set 'outside limit' flag
-        outsideLimits=true
+        outsideMessageLimit=true
 
         # Check if limit is a critical one
         if [ "${critical}" == "1" ]; then
@@ -113,10 +114,11 @@ function updateResults() {
 
         fi
 
-        # Append to result if outside limit
-        results+="${name} ${indexedSection} ${value} ${type} ${critical} ${count}\n"
-
     fi
+
+    # Append to result if outside limit
+    results+="${name} ${indexedSection} ${value} ${type} ${critical} ${count}\n"
+
 
 }
 
@@ -201,6 +203,19 @@ for limit in "${limits[@]}"; do
 
 done
 
+# Generic function to get count for a given field name from results
+get_count() {
+
+    local field="$1"
+
+    # Get the count for the specified field
+    echo -e "${results}" | awk -v f="$field" '$1 == f {print $6}' | head -n1
+
+}
+
+# Check for single embed with too many fields
+[[ "${embedsCount}" == "1" && "${fieldsCount}" -gt 20 ]] && outsideEmbedFieldlimit=true
+
 #### RETURN RESULTS ####
 
 # Output results
@@ -209,9 +224,13 @@ done
 # Exit with appropriate status
 if ${criticalResult}; then
 
+    exit 3
+
+elif ${outsideEmbedFieldlimit}; then
+
     exit 2
 
-elif ${outsideLimits}; then
+elif ${outsideMessageLimit}; then
 
     exit 1
 

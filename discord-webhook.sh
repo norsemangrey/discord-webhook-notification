@@ -29,41 +29,6 @@ usage() {
     echo ""
 }
 
-### SEND WEBHOOK FUNCTION ###
-
-# Send Discord notification with or without payloaad.
-sendWebhook() {
-
-    local discordJsonData="$1"
-    local includeAttachment="$2"
-
-    # Write last message that was attmepted to be sent to file
-    echo "${discordJsonData}" > ${lastMessageFile}
-
-    # Check if attachment pathe exits and if is should be included in the message
-    if [ -z "${discordAttachmentPath}" ] || [ "${includeAttachment}" = "false" ]; then
-
-        # Send message without attachment
-        reponse=$(curl -s -H "Content-Type: application/json" -d "$discordJsonData" ${discordWebhookBase}"/"${discordID}"/"${discordToken})
-
-    else
-
-        # Send message with attachment
-        response=$(curl -s -F payload_json="${discordJsonData}" -F "file1=@${discordAttachmentPath}" ${discordWebhookBase}"/"${discordID}"/"${discordToken})
-
-    fi
-
-    # Check if curl was successful
-    if [ $? -ne 0 ]; then
-        echo "Error: Failed to send webhook message." >&2
-        exit 1
-    fi
-
-    # Output curl reposnse if debug enabled
-    [ ${debug} ] && echo "${response}" >&2 || true
-
-}
-
 #### PARSE ARGUMENTS ####
 
 # Parsed from command line arguments.
@@ -136,6 +101,43 @@ discordJson='{ "username":"'"${discordUsername}"'",
                "embeds": [ '${discordMessageEmbeds%?}' ]
              }'
 
+### SEND WEBHOOK FUNCTION ###
+
+# Send Discord notification with or without payloaad.
+sendWebhook() {
+
+    local discordJsonData="$1"
+    local includeAttachment="$2"
+
+    # Write last message that was attmepted to be sent to file
+    echo "${discordJsonData}" > ${lastMessageFile}
+
+    [ "${debug}" != true ] && quiet="-s"
+
+    # Check if attachment pathe exits and if is should be included in the message
+    if [ -z "${discordAttachmentPath}" ] || [ "${includeAttachment}" = "false" ]; then
+
+        # Send message without attachment
+        reponse=$(curl $quiet -H "Content-Type: application/json" -d "$discordJsonData" ${discordWebhookBase}"/"${discordID}"/"${discordToken})
+
+    else
+
+        # Send message with attachment
+        response=$(curl $quiet -F payload_json="${discordJsonData}" -F "file1=@${discordAttachmentPath}" ${discordWebhookBase}"/"${discordID}"/"${discordToken})
+
+    fi
+
+    # Check if curl was successful
+    if [ $? -ne 0 ]; then
+        echo "Error: Failed to send webhook message." >&2
+        exit 1
+    fi
+
+    # Output curl response if debug enabled
+    [ ${debug} ] && echo "${response}" >&2 || true
+
+}
+
 #### MESSAGE LIMIT CHECK & SEND ####
 
 # Call script to perform limit checks (pass on debug argument if debug enabled)
@@ -153,7 +155,7 @@ case ${?} in
         sendWebhook "${discordJson}" true
         ;;
 
-    # Split message in multiple webhooks
+    # Split message with multiple embeds in multiple messages with one embed
     1)
         # Output info if debug enabled
         [ ${debug} ] && echo "Content to large, but within manageable limits. Splitting webhook message" >&2 || true
@@ -180,6 +182,67 @@ case ${?} in
             sendWebhook "${discordJsonSingleEmbed}" false
 
         done
+        ;;
+
+    # Split embed with too many fields into multiple embeds
+    2)
+
+        # Output info if debug enabled
+        [ ${debug} ] && echo "Single embed with too many fields. Splitting fields across multiple embeds in one message." >&2 || true
+
+        # Get the single embed
+        embed=$(jq ".embeds[0]" <<< "${discordJson}")
+
+        # Get fields array
+        fields=$(jq ".fields" <<< "${embed}")
+
+        # Get number of fields
+        fieldsCount=$(jq "length" <<< "${fields}")
+
+        fieldsChunkSize=20
+
+        # Calculate number of chunks
+        chunks=$(( (fieldsCount + fieldsChunkSize - 1) / fieldsChunkSize ))
+
+        # Remove fields from embed for base
+        embedBase=$(jq "del(.fields)" <<< "${embed}")
+
+        # Prepare array of embeds
+        embedsArray="["
+
+        for ((i=0; i<chunks; i++)); do
+            # Get chunk of fields
+            fieldsChunk=$(jq ".[$((i*fieldsChunkSize)):$(((i+1)*fieldsChunkSize))]" <<< "${fields}")
+
+            # Add chunked fields to embed
+            embedChunk=$(jq --argjson fields "$fieldsChunk" '.fields = $fields' <<< "${embedBase}")
+
+            # Remove title and description for all embeds except the first
+            if [ $i -eq 0 ]; then
+
+                # Keep title and description for the first embed
+                finalEmbedChunk="${embedChunk}"
+
+            else
+
+                # Remove title and description for subsequent embeds
+                finalEmbedChunk=$(jq 'del(.title, .description)' <<< "${embedChunk}")
+
+            fi
+
+            # Append to embeds array
+            embedsArray+="${finalEmbedChunk},"
+
+        done
+
+        # Remove trailing comma and close array
+        embedsArray="${embedsArray%,}]"
+
+        # Build message JSON with all embeds
+        discordJsonChunk=$(jq --argjson embeds "${embedsArray}" '.embeds = $embeds' <<< "${discordJson}")
+
+        # Send webhook with all chunked embeds in one message
+        sendWebhook "${discordJsonChunk}" false
         ;;
 
     # Drop message and exit with error
