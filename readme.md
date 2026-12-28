@@ -29,7 +29,7 @@ Options:
   -c, --content <content>   Set the content of the Discord message.
   -e, --embeds <embeds>     Set the embeds of the Discord message.
   -f, --file <file-path>    Attach a file to the Discord message.
-  -d, --debug               Enableds debug console output.
+  -d, --debug               Enables debug console output.
   -h, --help                Show this help message and exit.
 ```
 
@@ -57,17 +57,22 @@ The **role id** is the Discord ID for a role you create on your Discord channel 
 
 To securely manage your Discord webhook token and other sensitive information, it's recommended to store these secret variables in a separate script. Ensure that this file is not publicly accessible or included in your version control system.
 
-- **`discordToken`**: Your Discord webhook token.
-- **`discordID`**: The Discord webhook ID.
-- **`discordUsername`**: The username for the notification message.
-- **`discordAvatarURL`**: The URL of the avatar for the notification.
-- **`discordRoleID`**: The role ID for mentions in the notification.
+- **`DISCORD_TOKEN`**: Your Discord webhook token.
+- **`DISCORD_ID`**: The Discord webhook ID.
+- **`DISCORD_USER`**: The username for the notification message.
+- **`DISCORD_AVATAR_URL`**: The URL of the avatar for the notification.
+- **`DISCORD_ROLE_ID`**: The role ID for mentions in the notification.
 
-These variables are imported from a separate `discord-variables.sh` script, which you should configure with your Discord user and channel details.
+These variables are imported from a separate `discord-variables.sh` script, which is not tracked in Git. Copy `discord-variables-template.sh` to `discord-variables.sh` and fill in your Discord user and channel details.
 
 ### Limit Checks
 
-Discord has some limits reagarding the data that can be sent with the webhook (See [Discord Webhook field limits](https://birdie0.github.io/discord-webhooks-guide/other/field_limits.html)). The script will attempt to check the JSON data to be sent against these limits and based on the result split the message over several webhooks if possible. Otherwise the script will fail.
+Discord has some limits regarding the data that can be sent with the webhook (See [Discord Webhook field limits](https://birdie0.github.io/discord-webhooks-guide/other/field_limits.html)). The script will attempt to check the JSON data to be sent against these limits and act on the result:
+
+- **Within Limits:** The message is sent as it is.
+- **Too Large in Total:** The text is sent first, then each embed as a separate message.
+- **One Embed with More than 20 Fields:** The fields are split over several embeds in the same message, without the attachment.
+- **A Single Text Is Too Long:** The message is not sent and the script fails.
 
 ### Discord Notification
 
@@ -75,7 +80,7 @@ The script assembles the Discord notification in JSON format, including the user
 
 You can choose to send plain text messages or messages with embedded content. Additionally, you can attach a file to the notification if needed.
 
-The last message sendt will be saved to a file for debug purposes.
+The last message sent will be saved to a file for debug purposes.
 
 ## Example Usage
 
@@ -85,14 +90,14 @@ Send a simple text message to Discord:
 ./discord-webhook.sh -c "Hello, Discord!"
 ```
 
-Send a message with an embed field:
+Send a message with an embed field. Each embed must end with a comma, also the last one:
 
 ```shell
-./discord-webhook.sh -c "Check out this embed" -e '{"title":"Embed Title","description":"This is an example embed."}'
+./discord-webhook.sh -c "Check out this embed" -e '{"title":"Embed Title","description":"This is an example embed."},'
 ```
 
 Send a message with an attachment:
 
 ```shell
-./discord-webhook.sh -c "This webhook includes a file" -e '{"title":"Embed Title","description":"This is an example embed."}' -f "/home/user/cool.file"
+./discord-webhook.sh -c "This webhook includes a file" -e '{"title":"Embed Title","description":"This is an example embed."},' -f "/home/user/cool.file"
 ```
