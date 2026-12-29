@@ -86,7 +86,8 @@ discordRoleID=${DISCORD_ROLE_ID}
 
 #### REPLACE ROLES ####
 
-# Replace @admin mention with correct ID.
+# Replace @admin mention with correct ID (only a mention in the content notifies the role).
+discordMessageContent=$(echo "${discordMessageContent}" | sed 's/\@admin/\<\@\&'${discordRoleID}'/g')
 discordMessageEmbeds=$(echo "${discordMessageEmbeds}" | sed 's/\@admin/\<\@\&'${discordRoleID}'/g')
 
 #### BUILD DISCORD MESSAGE ####
